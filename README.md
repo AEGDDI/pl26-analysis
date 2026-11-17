@@ -8,6 +8,68 @@ The script does three things:
 2. **Projects FPL points.** It fits an opponent-adjusted team model, projects every fixture in the next five gameweeks, and projects FPL points for every player.
 3. **Runs statistical tests.** It looks at expected points against real points, finishing and goalkeeping luck, home advantage, goal timing, rest days and referees.
 
+## Results after gameweek 10
+
+Interactive dashboard: [PL 26/27 Matchweek 10 Report](https://claude.ai/artifact/9DM59GRJLsinonEZU1TXZA). It is private, so it opens only for people it has been shared with.
+
+The figures below are a snapshot from 17 November 2026 (data to gameweek 10, projections for gameweeks 11–15). Re-running the scripts replaces them in `out/`, but not in this README.
+
+### FPL: next five gameweeks (11–15)
+
+**Clean-sheet outlook.** Arsenal are best, with 1.89 expected clean sheets, followed by Brighton (1.49) and Tottenham (1.45). Crystal Palace (0.67) and Newcastle (0.71) are worst.
+
+**Attack outlook.** Brighton are expected to score most (10.0 goals), then Aston Villa (9.8) and Manchester Utd (9.4).
+
+**Top projected players** (FPL points over the five gameweeks):
+
+| Position | Player | Club | Price | Owned | Points |
+| --- | --- | --- | --- | --- | --- |
+| GKP | Trafford | Leeds | £5.0m | 6.5% | 23.9 |
+| GKP | Raya | Arsenal | £6.2m | 47.6% | 21.2 |
+| DEF | De Cuyper | Brighton | £5.5m | 48.0% | 26.7 |
+| DEF | Gabriel | Arsenal | £8.1m | 26.2% | 26.6 |
+| DEF | Van Hecke | Tottenham | £5.1m | 14.9% | 25.4 |
+| MID | Tavernier | Bournemouth | £6.7m | 31.6% | 33.8 |
+| MID | Rudoni | Coventry | £4.9m | 1.3% | 29.6 |
+| MID | McGinn | Aston Villa | £5.4m | 3.7% | 29.3 |
+| FWD | Haaland | Manchester City | £15.8m | 78.8% | 30.0 |
+| FWD | Barry | Everton | £5.7m | 10.9% | 28.8 |
+| FWD | Isak | Liverpool | £9.3m | 25.2% | 27.6 |
+
+**Best value** (points per £m, 450+ minutes): Rudoni 6.0, McGinn 5.4, Barry 5.1, Tavernier 5.0, Le Fée 5.0.
+
+**Owned by under 10%:** Rudoni, McGinn, Le Fée, Dewsbury-Hall, Enciso and Iwobi.
+
+**Due a goal** (goals well below official xG): Gonzalo García (1 goal from 4.05 xG), Wissa (1 from 3.41) and Igor Thiago (2 from 4.12).
+
+**Scoring above their chances:** Isak (7 from 4.88), N. Jackson (6 from 3.46) and Haaland (9 from 7.06). Expect most of them to slow down.
+
+### Luck: points against expected points
+
+| Club | Points | Expected points | Difference |
+| --- | --- | --- | --- |
+| Arsenal | 27 | 19.4 | +7.6 |
+| Brighton | 22 | 17.2 | +4.8 |
+| Sunderland | 8 | 14.6 | −6.6 |
+| Nottingham | 9 | 16.4 | −7.4 |
+
+### Statistical findings
+
+| Finding | Result |
+| --- | --- |
+| Correlation of points with goal difference / xG difference / expected points | 0.88 / 0.68 / 0.70 |
+| Finishing + goalkeeping luck (shooting % + save %) vs points above expected | r = 0.79 |
+| xG strength ranking before vs after adjusting for opponents (Spearman) | 0.90 |
+| Player goals vs official xG, 450+ minutes | r = 0.86 |
+| Our next-gameweek projection vs FPL's own expected points | r = 0.67 |
+| Home advantage | +0.33 points per game (Wilcoxon p = 0.02); 1.28 home goals per away goal |
+| Goals spread evenly over the match (stoppage-adjusted chi-square) | p = 0.03, not even: 158 of 269 timed goals in the second half |
+| Scoring rate vs the previous ten season starts | 273 goals, p = 0.70, normal |
+| Rest days | Clubs with short-rest matches win 0.33 more points per game, but only 0.11 more comparing each club with itself. Mostly stronger European clubs, not the rest |
+| Referees differ in home win rate | p = 0.88, no evidence |
+
+At this point of the season, points still contain a lot of luck. Clubs whose finishing and goalkeeping are running hot sit above their expected points, and earlier seasons show such gaps mostly close.
+
 ## Setup
 
 Requires Python 3.10+.
