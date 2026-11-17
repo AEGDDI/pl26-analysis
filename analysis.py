@@ -214,6 +214,7 @@ acad["schedule_adj_rank_corr"] = round(stats.spearmanr(raw_net[clubs], adj_net[c
 q = E[E["minutes"] >= 450]
 acad["player_goals_xg_r"] = round(np.corrcoef(q["goals_scored"], q["expected_goals"])[0, 1], 3)
 d["opp_adj_net"] = adj_net.round(3)
+d.assign(pts_minus_xpts=d.pts - d.xpts).round(2).to_csv(OUT / "team_luck.csv", index_label="club")
 
 # ================================================================ data checks
 HH = sheet("Head-to-head", 1); HH = HH[HH["Home"].isin(C.index)]
