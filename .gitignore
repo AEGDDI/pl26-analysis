@@ -1,0 +1,8 @@
+# third-party workbook (not redistributable)
+*.xlsx
+# downloaded and generated data (re-create with fpl_fetch.py and analysis.py)
+data/
+out/
+__pycache__/
+*.pyc
+.venv/
