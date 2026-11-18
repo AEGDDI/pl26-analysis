@@ -10,9 +10,7 @@ The script does three things:
 
 ## Results after gameweek 10
 
-Interactive dashboard: [PL 26/27 Matchweek 10 Report](https://claude.ai/artifact/9DM59GRJLsinonEZU1TXZA). It is private, so it opens only for people it has been shared with.
-
-To share the results with someone outside Claude, run `python build_report.py` and send them `out/report.html`. It is a single file that opens in any browser, offline, with no account needed.
+Interactive report: run `python build_report.py` and open `out/report.html`. It is a single file that opens in any browser, offline, with no account needed, so you can send it to anyone.
 
 The figures below are a snapshot from 17 November 2026 (data to gameweek 10, projections for gameweeks 11–15). Re-running the scripts replaces them in `out/`, but not in this README.
 
