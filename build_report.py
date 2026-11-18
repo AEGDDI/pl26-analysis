@@ -73,6 +73,28 @@ svg text{fill:var(--ink);font-size:12px}svg .m{fill:var(--muted)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 @media (max-width:760px){.two{grid-template-columns:1fr}h1{font-size:23px}section{padding:14px}}
 footer{color:var(--muted);font-size:13px}
+svg{max-width:100%;height:auto}
+.print-only{display:none}
+@page{size:A4 landscape;margin:12mm}
+@media print{
+:root{--bg:#fff;--card:#fff;--ink:#1c1c1a;--muted:#5f5f5a;--line:#dcdbd5;--accent:#3b5bdb;
+--pos:#2f9e44;--neg:#e03131;--bar:#4c6ef5;--bar2:#adb5bd;--heat:59,91,219}
+*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{font-size:12px}main{max-width:none;padding:0}
+nav,.controls,#pcount,.hint{display:none}
+.print-only{display:block}
+section{border:none;padding:0;margin:0 0 18px}
+section+section{break-before:page}
+.scroll{overflow:visible!important;max-height:none!important}
+th{position:static}
+tr,.kpi,svg{break-inside:avoid}
+thead{display:table-header-group}
+th,td{padding:3px 6px}
+.grid td{padding:2px 4px;font-size:11px}
+#ptable tbody tr:nth-child(n+61){display:none}
+#next5,.two>div{break-inside:avoid}
+h2,h3,.note{break-after:avoid}
+}
 </style>
 </head>
 <body>
@@ -87,19 +109,19 @@ footer{color:var(--muted);font-size:13px}
 
 <section id="fixtures">
 <h2>Next five gameweeks</h2>
-<p class="note">Each club's upcoming fixtures, from an opponent-adjusted team model. Hover a cell for details.</p>
+<p class="note">Each club's upcoming fixtures, from an opponent-adjusted team model. <span class="hint">Hover a cell for details.</span><span class="print-only">Cells show clean-sheet chance; darker is better.</span></p>
 <div class="controls"><span class="seg" id="fxMode">
 <button data-m="cs" class="on">Clean-sheet chance</button><button data-m="xGF">Expected goals</button><button data-m="win">Win chance</button>
 </span></div>
 <div class="scroll"><table class="grid" id="fxGrid"></table></div>
 <h2 style="margin-top:20px">Totals over the five gameweeks</h2>
-<p class="note">Click a column to sort.</p>
+<p class="note hint">Click a column to sort.</p>
 <div class="scroll"><table id="next5"></table></div>
 </section>
 
 <section id="players">
 <h2>FPL player projections</h2>
-<p class="note">Projected FPL points for the next gameweek and the next five. Players with 180+ minutes. Value = projected points (5 GWs) per £m.</p>
+<p class="note">Projected FPL points for the next gameweek and the next five. Players with 180+ minutes. Value = projected points (5 GWs) per £m.<span class="print-only">Top 60 shown; the full list of every player is in report.html.</span></p>
 <div class="controls">
 <span class="seg" id="posSeg"><button data-p="" class="on">All</button><button data-p="GKP">GKP</button><button data-p="DEF">DEF</button><button data-p="MID">MID</button><button data-p="FWD">FWD</button></span>
 <input id="q" type="search" placeholder="Search player or club" aria-label="Search player or club">
@@ -236,7 +258,7 @@ function drawGrid(){
       const v = list.reduce((s,r) => s + r[fxMode], 0) / list.length;
       const a = 0.08 + 0.72 * (hi > lo ? (v - lo) / (hi - lo) : .5);
       td.style.background = `rgba(var(--heat),${a.toFixed(2)})`;
-      if (a > .5) td.style.color = '#fff';
+      if (a > .62) td.style.color = '#fff';
       list.forEach((r,i) => {
         if (i) td.appendChild(el('br'));
         td.appendChild(el('div',{text:`${r.opp} (${r.ha})`, style:'font-weight:600'}));
@@ -312,7 +334,8 @@ function hbar(target, rows, labelKey, valueKey, opts){
     const vals = rows.map(r => r[valueKey]);
     const base = opts.base ?? 0;
     const lo = Math.min(base, ...vals), hi = Math.max(base, ...vals);
-    const x = v => labW + 6 + (v - lo) / (hi - lo || 1) * (W - labW - 6 - pad);
+    const left = labW + 6 + (lo < base ? pad : 0);
+    const x = v => left + (v - lo) / (hi - lo || 1) * (W - left - pad);
     const s = sv('svg',{width:W, height:H, viewBox:`0 0 ${W} ${H}`, role:'img', 'aria-label':opts.aria});
     s.appendChild(sv('line',{x1:x(base), x2:x(base), y1:0, y2:H-18, stroke:'var(--muted)', 'stroke-width':1}));
     rows.forEach((r,i) => {

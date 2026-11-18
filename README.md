@@ -10,7 +10,7 @@ The script does three things:
 
 ## Results after gameweek 10
 
-Interactive report: run `python build_report.py` and open `out/report.html`. It is a single file that opens in any browser, offline, with no account needed, so you can send it to anyone.
+Interactive report: run `python build_report.py` and open `out/report.html`. It is a single file that opens in any browser, offline, with no account needed, so you can send it to anyone. To send it as a document instead, open it in a browser and print it (Ctrl+P → Save as PDF); the printout is laid out for A4 landscape and lists the top 60 players.
 
 The figures below are a snapshot from 17 November 2026 (data to gameweek 10, projections for gameweeks 11–15). Re-running the scripts replaces them in `out/`, but not in this README.
 
