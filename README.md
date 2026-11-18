@@ -12,6 +12,8 @@ The script does three things:
 
 Interactive dashboard: [PL 26/27 Matchweek 10 Report](https://claude.ai/artifact/9DM59GRJLsinonEZU1TXZA). It is private, so it opens only for people it has been shared with.
 
+To share the results with someone outside Claude, run `python build_report.py` and send them `out/report.html`. It is a single file that opens in any browser, offline, with no account needed.
+
 The figures below are a snapshot from 17 November 2026 (data to gameweek 10, projections for gameweeks 11–15). Re-running the scripts replaces them in `out/`, but not in this README.
 
 ### FPL: next five gameweeks (11–15)
@@ -85,6 +87,7 @@ The GoalSoon workbook is not included in this repo. Put your own copy in the pro
 ```
 python fpl_fetch.py                 # download the latest FPL data into data/fpl/
 python -X utf8 analysis.py          # or: python -X utf8 analysis.py path/to/workbook.xlsx
+python build_report.py              # optional: out/report.html, a standalone page to send to anyone
 ```
 
 Re-run both after each gameweek and each workbook update.
@@ -101,6 +104,7 @@ Everything is written to `out/`:
 | `players_fpl.csv` | Players with 180+ minutes: price, ownership, xG, xA, projected points, points per £m |
 | `team_luck.csv` | Points, expected points, goal and xG difference, shooting % plus save %, opponent-adjusted strength |
 | `dash/*.json` | The same results as `{rows, meta}` files for a dashboard; `meta` carries the script's source |
+| `report.html` | Standalone report built from `dash/*.json` by `build_report.py`: fixture heatmap, filterable player table, luck and strength charts, statistical findings and data checks. No internet or account needed |
 
 ## Method
 
