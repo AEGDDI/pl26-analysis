@@ -327,34 +327,34 @@ id,name,pos,club,price,selected_by_percent,status,avail,minutes,goals_scored,ass
 535,Alderete,DEF,Sunderland,4.8,0.1,d,0.75,209,0,0,0.02,0.02,-0.02,0.43,2.13,0.44,0.0,Illness - 75% chance of playing
 450,Livramento,DEF,Newcastle,4.8,0.1,d,0.75,183,0,1,0.02,0.01,-0.02,0.28,1.26,0.26,1.9,Hamstring injury - 75% chance of playing
 577,Tomiyasu,DEF,Crystal Palace,4.3,0.2,d,0.5,189,0,0,0.0,0.03,0.0,0.19,0.9,0.21,0.0,Calf injury - 50% chance of playing
-544,Xhaka,MID,Sunderland,5.2,1.7,i,0.0,813,0,1,0.15,1.82,-0.15,0.0,0.0,0.0,0.0,Calf injury - Unknown return date
-532,Ballard,DEF,Sunderland,4.7,0.8,i,0.0,450,0,0,0.31,0.16,-0.31,0.0,0.0,0.0,0.0,Hamstring injury - Unknown return date
-541,Meunier,DEF,Sunderland,4.4,0.2,s,0.0,635,0,1,0.49,0.66,-0.49,0.0,0.0,0.0,0.0,Suspended until 20 Dec
-12,Saka,MID,Arsenal,9.4,4.7,i,0.0,596,3,0,3.63,1.2,-0.63,0.0,0.0,0.0,0.0,Thigh injury - Expected back 20 Dec
-542,E.Le Fée,MID,Sunderland,5.6,2.0,i,0.0,1021,3,1,3.99,1.95,-0.99,0.0,0.0,0.0,0.0,Knee injury - Expected back 13 Dec
-627,Barcola,MID,Liverpool,8.1,3.3,s,0.0,809,1,4,2.84,1.65,-1.84,0.0,0.0,0.0,0.0,Suspended until 19 Dec
-420,Yoro,DEF,Manchester Utd,4.8,0.4,i,0.0,630,0,0,0.18,0.39,-0.18,0.0,0.0,0.0,0.0,Hamstring injury - Unknown return date
-240,Iroegbunam,MID,Hull,5.0,0.0,i,0.0,405,1,1,0.52,0.16,0.48,0.0,0.0,0.0,0.0,Hamstring injury - Unknown return date
-619,Palacios,MID,Ipswich,5.0,0.1,i,0.0,868,0,0,0.02,0.44,-0.02,0.0,0.0,0.0,0.0,Hamstring injury - Unknown return date
-371,Gravenberch,MID,Liverpool,5.8,0.7,i,0.0,341,0,1,0.17,0.17,-0.17,0.0,0.0,0.0,0.0,Foot injury - Unknown return date
-131,Baleba,MID,Manchester Utd,4.9,0.1,i,0.0,232,0,0,0.14,0.05,-0.14,0.0,0.0,0.0,0.0,Hamstring injury - Expected back 1 Feb
-253,Andersen,DEF,Fulham,5.0,0.1,i,0.0,190,0,0,0.0,0.1,0.0,0.0,0.0,0.0,0.0,Unspecified injury - Unknown return date
-372,Mac Allister,MID,Liverpool,5.4,1.2,s,0.0,1007,1,1,1.38,1.34,-0.38,0.0,0.0,0.0,0.0,Suspended until 19 Dec
+84,Collins,DEF,Brentford,5.4,0.7,i,0.0,241,0,0,0.51,0.05,-0.51,0.0,0.0,0.0,0.0,Knee injury - Expected back 12 Dec
+403,Sávio,MID,Tottenham,6.4,0.3,i,0.0,355,0,0,0.59,0.95,-0.59,0.0,0.0,0.0,0.0,Hamstring injury - Unknown return date
+514,Tel,MID,Tottenham,5.6,0.2,i,0.0,477,1,0,0.66,0.53,0.34,0.0,0.0,0.0,0.0,Ankle injury - Unknown return date
+90,Hickey,DEF,Brentford,4.4,0.0,i,0.0,350,0,0,0.08,0.08,-0.08,0.0,0.0,0.0,0.0,Hamstring injury - Expected back 12 Dec
 257,Bassey,DEF,Fulham,4.5,1.1,s,0.0,1260,0,1,0.47,0.17,-0.47,0.0,0.0,0.0,0.0,Suspended until 19 Dec
-264,Bobb,MID,Fulham,5.5,0.3,i,0.0,805,1,1,2.13,1.76,-1.13,0.0,0.0,0.0,0.0,Groin injury - Expected back 16 Jan
-492,Awoniyi,FWD,Coventry,5.4,0.3,i,0.0,487,2,0,2.9,0.05,-0.9,0.0,0.0,0.0,0.0,Ankle injury - Unknown return date
 116,Dunk,DEF,Brighton,4.5,1.1,i,0.0,839,1,0,0.05,0.21,0.95,0.0,0.0,0.0,0.0,Unspecified injury - Unknown return date
+108,Wilson,FWD,Brentford,5.3,0.2,i,0.0,199,2,0,0.81,0.29,1.19,0.0,0.0,0.0,0.0,Ankle injury - Expected back 12 Dec
+240,Iroegbunam,MID,Hull,5.0,0.0,i,0.0,405,1,1,0.52,0.16,0.48,0.0,0.0,0.0,0.0,Hamstring injury - Unknown return date
+639,Andrés,MID,Brighton,5.5,0.1,s,0.0,810,1,1,0.63,0.49,0.37,0.0,0.0,0.0,0.0,Suspended until 20 Dec
+605,Yalcouyé,MID,Brighton,4.3,1.6,i,0.0,322,2,0,1.46,0.62,0.54,0.0,0.0,0.0,0.0,Unspecified injury - Unknown return date
 148,Hato,DEF,Chelsea,4.4,0.4,i,0.0,412,0,3,0.01,0.23,-0.01,0.0,0.0,0.0,0.0,Back injury - Unknown return date
 142,James,DEF,Chelsea,5.2,2.9,i,0.0,292,0,0,0.33,0.26,-0.33,0.0,0.0,0.0,0.0,Knee injury - Unknown return date
-182,Amenda,DEF,Coventry,3.8,0.4,i,0.0,360,0,0,0.02,0.39,-0.02,0.0,0.0,0.0,0.0,Calf injury - Unknown return date
-165,João Pedro,FWD,Chelsea,7.5,23.3,i,0.0,521,5,3,3.05,0.31,1.95,0.0,0.0,0.0,0.0,Thigh injury - Unknown return date
-605,Yalcouyé,MID,Brighton,4.3,1.6,i,0.0,322,2,0,1.46,0.62,0.54,0.0,0.0,0.0,0.0,Unspecified injury - Unknown return date
-639,Andrés,MID,Brighton,5.5,0.1,s,0.0,810,1,1,0.63,0.49,0.37,0.0,0.0,0.0,0.0,Suspended until 20 Dec
-200,Lacroix,DEF,Chelsea,5.8,3.8,i,0.0,634,0,1,0.4,0.22,-0.4,0.0,0.0,0.0,0.0,Hamstring injury - Unknown return date
 593,Dedić,DEF,Newcastle,4.3,0.9,s,0.0,794,0,2,0.18,0.4,-0.18,0.0,0.0,0.0,0.0,Suspended until 19 Dec
-403,Sávio,MID,Tottenham,6.4,0.3,i,0.0,355,0,0,0.59,0.95,-0.59,0.0,0.0,0.0,0.0,Hamstring injury - Unknown return date
+264,Bobb,MID,Fulham,5.5,0.3,i,0.0,805,1,1,2.13,1.76,-1.13,0.0,0.0,0.0,0.0,Groin injury - Expected back 16 Jan
+253,Andersen,DEF,Fulham,5.0,0.1,i,0.0,190,0,0,0.0,0.1,0.0,0.0,0.0,0.0,0.0,Unspecified injury - Unknown return date
+619,Palacios,MID,Ipswich,5.0,0.1,i,0.0,868,0,0,0.02,0.44,-0.02,0.0,0.0,0.0,0.0,Hamstring injury - Unknown return date
+492,Awoniyi,FWD,Coventry,5.4,0.3,i,0.0,487,2,0,2.9,0.05,-0.9,0.0,0.0,0.0,0.0,Ankle injury - Unknown return date
+200,Lacroix,DEF,Chelsea,5.8,3.8,i,0.0,634,0,1,0.4,0.22,-0.4,0.0,0.0,0.0,0.0,Hamstring injury - Unknown return date
+182,Amenda,DEF,Coventry,3.8,0.4,i,0.0,360,0,0,0.02,0.39,-0.02,0.0,0.0,0.0,0.0,Calf injury - Unknown return date
+131,Baleba,MID,Manchester Utd,4.9,0.1,i,0.0,232,0,0,0.14,0.05,-0.14,0.0,0.0,0.0,0.0,Hamstring injury - Expected back 1 Feb
+532,Ballard,DEF,Sunderland,4.7,0.8,i,0.0,450,0,0,0.31,0.16,-0.31,0.0,0.0,0.0,0.0,Hamstring injury - Unknown return date
+544,Xhaka,MID,Sunderland,5.2,1.7,i,0.0,813,0,1,0.15,1.82,-0.15,0.0,0.0,0.0,0.0,Calf injury - Unknown return date
+542,E.Le Fée,MID,Sunderland,5.6,2.0,i,0.0,1021,3,1,3.99,1.95,-0.99,0.0,0.0,0.0,0.0,Knee injury - Expected back 13 Dec
+541,Meunier,DEF,Sunderland,4.4,0.2,s,0.0,635,0,1,0.49,0.66,-0.49,0.0,0.0,0.0,0.0,Suspended until 20 Dec
+371,Gravenberch,MID,Liverpool,5.8,0.7,i,0.0,341,0,1,0.17,0.17,-0.17,0.0,0.0,0.0,0.0,Foot injury - Unknown return date
+372,Mac Allister,MID,Liverpool,5.4,1.2,s,0.0,1007,1,1,1.38,1.34,-0.38,0.0,0.0,0.0,0.0,Suspended until 19 Dec
+627,Barcola,MID,Liverpool,8.1,3.3,s,0.0,809,1,4,2.84,1.65,-1.84,0.0,0.0,0.0,0.0,Suspended until 19 Dec
+165,João Pedro,FWD,Chelsea,7.5,23.3,i,0.0,521,5,3,3.05,0.31,1.95,0.0,0.0,0.0,0.0,Thigh injury - Unknown return date
+420,Yoro,DEF,Manchester Utd,4.8,0.4,i,0.0,630,0,0,0.18,0.39,-0.18,0.0,0.0,0.0,0.0,Hamstring injury - Unknown return date
 486,McAtee,MID,Nottingham,5.5,0.1,i,0.0,995,0,0,1.43,1.79,-1.43,0.0,0.0,0.0,0.0,Hamstring injury - Expected back 2 Jan
-84,Collins,DEF,Brentford,5.4,0.7,i,0.0,241,0,0,0.51,0.05,-0.51,0.0,0.0,0.0,0.0,Knee injury - Expected back 12 Dec
-90,Hickey,DEF,Brentford,4.4,0.0,i,0.0,350,0,0,0.08,0.08,-0.08,0.0,0.0,0.0,0.0,Hamstring injury - Expected back 12 Dec
-108,Wilson,FWD,Brentford,5.3,0.2,i,0.0,199,2,0,0.81,0.29,1.19,0.0,0.0,0.0,0.0,Ankle injury - Expected back 12 Dec
-514,Tel,MID,Tottenham,5.6,0.2,i,0.0,477,1,0,0.66,0.53,0.34,0.0,0.0,0.0,0.0,Ankle injury - Unknown return date
+12,Saka,MID,Arsenal,9.4,4.7,i,0.0,596,3,0,3.63,1.2,-0.63,0.0,0.0,0.0,0.0,Thigh injury - Expected back 20 Dec

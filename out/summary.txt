@@ -156,6 +156,6 @@ rest_clubs: 20
 [pass] Season xG = sum of each player's match xG (within 0.05): 466 of 466 players
 [pass] Next gameweeks (15–19) have a fixture for every club: 50 matches
 [minor] Match xG cross-check against Understat: not available
-[minor] GoalSoon workbook: ignored: it covers 100 matches, FPL has 140
+[minor] GoalSoon workbook: not present
 
-Dashboard files written to out\dash
+Dashboard files written to out/dash
