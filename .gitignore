@@ -2,7 +2,8 @@
 *.xlsx
 # downloaded and generated data (re-create with fpl_fetch.py and analysis.py)
 data/
-out/
+out/dash/
+out/report.pdf
 __pycache__/
 *.pyc
 .venv/

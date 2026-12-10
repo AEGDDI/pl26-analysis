@@ -1,13 +1,20 @@
-"""FPL + academic analysis: GoalSoon PL 2026/27 workbook + official FPL data.
+"""FPL projections and statistical analysis of the Premier League 2026/27 season.
+
+Main source: the official Fantasy Premier League API (results, and every player's
+match-by-match history with Opta xG), so the analysis updates itself each gameweek.
+Optional: Understat match xG (cross-check) and the GoalSoon workbook (extra tests),
+used only when present and, for the workbook, only when it covers the same matches.
 
 Usage:
     python fpl_fetch.py                      # refresh FPL data (data/fpl/)
+    python understat_fetch.py                # optional: Understat cross-check
     python -X utf8 analysis.py [workbook.xlsx]
 Writes CSVs and dashboard JSON to ./out/ and prints a summary.
 """
 import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 import numpy as np
@@ -16,10 +23,14 @@ from scipy import stats
 
 F = sys.argv[1] if len(sys.argv) > 1 else "premier-league-2627-sofar.xlsx"
 FPL = Path("data/fpl")
+UNDERSTAT = Path("data/understat/matches.json")
 OUT = Path("out"); OUT.mkdir(exist_ok=True)
 pd.set_option("display.width", 220)
 
-SHRINK = 0.71        # workbook's calibration: share of an early-season rating that carries over
+# Regression to the mean: the GoalSoon workbook's back-test found that 71% of a club's
+# rating gap after 10 matches carried over. Written as n / (n + K), that gives K = 4.08,
+# so the pull towards average weakens as the season goes on.
+SHRINK_K = 10 * (1 - 0.71) / 0.71
 GOAL_W = 0.25        # workbook's best blend: 25% goals + 75% xG
 HOME_LONGRUN = 1.25  # long-run PL ratio of home to away goals
 HORIZON = 5          # gameweeks to project
@@ -27,41 +38,112 @@ DC_THRESHOLD = {2: 10, 3: 12, 4: 12}   # FPL defensive-contribution thresholds (
 
 FPL_TO_WB = {"Coventry City": "Coventry", "Hull City": "Hull", "Ipswich Town": "Ipswich", "Man City": "Manchester City",
              "Man Utd": "Manchester Utd", "Nott'm Forest": "Nottingham", "Spurs": "Tottenham"}
+UNDERSTAT_NAMES = {"Manchester United": "Manchester Utd", "Nottingham Forest": "Nottingham",
+                   "Wolverhampton Wanderers": "Wolves", "Newcastle United": "Newcastle"}
+
+# ================================================================ load FPL
+B = json.loads((FPL / "bootstrap-static.json").read_text(encoding="utf8"))
+FXR = json.loads((FPL / "fixtures.json").read_text(encoding="utf8"))
+HIST = json.loads((FPL / "histories.json").read_text(encoding="utf8"))
+TEAM = {t["id"]: FPL_TO_WB.get(t["name"], t["name"]) for t in B["teams"]}
+SC = B["game_config"]["scoring"]
+POS = {t["id"]: t["singular_name_short"] for t in B["element_types"]}       # 1 GKP, 2 DEF, 3 MID, 4 FWD
+nxt = [e["id"] for e in B["events"] if e["is_next"]]
+if not nxt:
+    sys.exit("No upcoming gameweek in the FPL data: the season is over.")
+NEXT = nxt[0]
+GWS = [g for g in range(NEXT, NEXT + HORIZON) if g <= max(e["id"] for e in B["events"])]
+
+played = pd.DataFrame([dict(fid=x["id"], event=x["event"], kickoff=x["kickoff_time"], home=TEAM[x["team_h"]],
+                            away=TEAM[x["team_a"]], hg=x["team_h_score"], ag=x["team_a_score"])
+                       for x in FXR if x["finished"]])
+upcoming = pd.DataFrame([dict(event=x["event"], home=TEAM[x["team_h"]], away=TEAM[x["team_a"]], kickoff=x["kickoff_time"])
+                         for x in FXR if not x["finished"] and x["event"] in GWS])
+clubs = sorted(TEAM.values())
+
+# ================================================================ per-match team stats from player histories
+fx_side = {x["id"]: (TEAM[x["team_h"]], TEAM[x["team_a"]]) for x in FXR}
+hrows = []
+for pid, hist in HIST.items():
+    for h in hist:
+        if h["fixture"] not in fx_side or h["minutes"] == 0:
+            continue
+        home, away = fx_side[h["fixture"]]
+        hrows.append(dict(pid=int(pid), fid=h["fixture"], side="h" if h["was_home"] else "a",
+                          xg=float(h["expected_goals"]), goals=h["goals_scored"], og=h["own_goals"], saves=h["saves"]))
+PH = pd.DataFrame(hrows)
+side = PH.groupby(["fid", "side"])[["xg", "goals", "og", "saves"]].sum().unstack("side").fillna(0)
+side.columns = [f"{side_}_{stat}" for stat, side_ in side.columns]
+played = played.merge(side, left_on="fid", right_index=True, how="left").fillna(0)
+played["hxg"], played["axg"] = played["h_xg"], played["a_xg"]
+
+
+def match_probs(a, b, n=12):
+    M = np.outer(stats.poisson.pmf(range(n), a), stats.poisson.pmf(range(n), b))
+    return np.tril(M, -1).sum(), np.trace(M), np.triu(M, 1).sum()
+
+
+probs = np.array([match_probs(r.hxg, r.axg) for r in played.itertuples()])
+played["h_xpts"] = 3 * probs[:, 0] + probs[:, 1]
+played["a_xpts"] = 3 * probs[:, 2] + probs[:, 1]
+
+# long format: one row per club per match
+res = pd.concat([
+    played.assign(club=played.home, opp=played.away, ha="H", gf=played.hg, ga=played.ag, xgf=played.hxg, xga=played.axg,
+                  xpts=played.h_xpts, own_goals=played.h_goals, opp_goals=played.a_goals,
+                  saves=played.h_saves, opp_saves=played.a_saves),
+    played.assign(club=played.away, opp=played.home, ha="A", gf=played.ag, ga=played.hg, xgf=played.axg, xga=played.hxg,
+                  xpts=played.a_xpts, own_goals=played.a_goals, opp_goals=played.h_goals,
+                  saves=played.a_saves, opp_saves=played.h_saves)])
+res["pts"] = np.where(res.gf > res.ga, 3, np.where(res.gf == res.ga, 1, 0))
+g = res.groupby("club")
+C = pd.DataFrame({"Played": g.size(), "Won": g.pts.apply(lambda s: (s == 3).sum()),
+                  "Drawn": g.pts.apply(lambda s: (s == 1).sum()), "Lost": g.pts.apply(lambda s: (s == 0).sum()),
+                  "Points": g.pts.sum(), "Goals": g.gf.sum(), "Conceded": g.ga.sum(),
+                  "xG": g.xgf.sum(), "xG against": g.xga.sum(), "Expected points": g.xpts.sum()}).reindex(clubs)
+# shots on target are not in the FPL data; on target = goals by the club's own players + the opponents' saves
+on_target = g.own_goals.sum() + g.opp_saves.sum()
+C["Shooting %"] = 100 * g.own_goals.sum() / on_target
+C["Save %"] = 100 * g.saves.sum() / (g.saves.sum() + g.opp_goals.sum())
+hg_, ag_ = res[res.ha == "H"].groupby("club"), res[res.ha == "A"].groupby("club")
+H = pd.DataFrame({"Home GF": hg_.gf.sum(), "Away GF": ag_.gf.sum(),
+                  "Home pts/game": hg_.pts.mean(), "Away pts/game": ag_.pts.mean()}).reindex(clubs)
+N_GAMES = C["Played"].mean()
+SHRINK = N_GAMES / (N_GAMES + SHRINK_K)
+
+# ================================================================ optional sources
+WB_STATUS = "not present"
+WB_OK = False
+if Path(F).exists():
+    Cw = pd.read_excel(F, "Clubs"); Cw = Cw[Cw["Played"].notna()]
+    wb_matches = int(Cw["Played"].sum() / 2)
+    WB_OK = wb_matches == len(played)
+    WB_STATUS = (f"used for extra tests ({wb_matches} matches, same as FPL)" if WB_OK else
+                 f"ignored: it covers {wb_matches} matches, FPL has {len(played)}")
 
 
 def sheet(name, header=0):
     return pd.read_excel(F, name, header=header)
 
 
-# ================================================================ load
-C = sheet("Clubs"); C = C[C["Played"].notna()].set_index("Club")
-H = sheet("Home, away & form"); H = H[H["Home P"].notna()].set_index("Club")
-P = sheet("Players"); P = P[P["Club"].notna()]
-GM = sheet("Goals by minute"); GM = GM[GM["Club"].isin(C.index)].set_index("Club")
-SS = sheet("Season starts"); SS = SS[pd.to_numeric(SS["Matches"], errors="coerce").notna()]
-RE = sheet("Rest & Europe", header=None)
-REF = sheet("Referees", header=1); REF = REF[REF["Referee"].notna() & (REF["Referee"] != "League average")]
-
-B = json.loads((FPL / "bootstrap-static.json").read_text(encoding="utf8"))
-FXR = json.loads((FPL / "fixtures.json").read_text(encoding="utf8"))
-TEAM = {t["id"]: FPL_TO_WB.get(t["name"], t["name"]) for t in B["teams"]}
-SC = B["game_config"]["scoring"]
-POS = {t["id"]: t["singular_name_short"] for t in B["element_types"]}       # 1 GKP, 2 DEF, 3 MID, 4 FWD
-NEXT = next(e["id"] for e in B["events"] if e["is_next"])
-GWS = list(range(NEXT, NEXT + HORIZON))
-
-played = pd.DataFrame([dict(event=x["event"], home=TEAM[x["team_h"]], away=TEAM[x["team_a"]],
-                            hg=x["team_h_score"], ag=x["team_a_score"]) for x in FXR if x["finished"]])
-upcoming = pd.DataFrame([dict(event=x["event"], home=TEAM[x["team_h"]], away=TEAM[x["team_a"]], kickoff=x["kickoff_time"])
-                         for x in FXR if not x["finished"] and x["event"] in GWS])
-clubs = sorted(C.index)
-assert set(played.home) | set(played.away) == set(clubs), "club names differ between FPL and workbook"
+US_STATUS, us_r, us_n = "not available", None, 0
+if UNDERSTAT.exists():
+    U = pd.DataFrame(json.loads(UNDERSTAT.read_text(encoding="utf8")))
+    U["home"] = U["home"].map(lambda s: UNDERSTAT_NAMES.get(s, s))
+    U["away"] = U["away"].map(lambda s: UNDERSTAT_NAMES.get(s, s))
+    m = played.merge(U, on=["home", "away"], how="inner")
+    us_n = len(m)
+    if us_n >= 10:
+        us_r = round(np.corrcoef(np.r_[m.hxg, m.axg], np.r_[m.home_xg, m.away_xg])[0, 1], 3)
+        US_STATUS = f"{us_n} of {len(played)} matches matched; match xG correlation with FPL (Opta) r = {us_r}"
+    else:
+        US_STATUS = f"only {us_n} matches matched by club name; check the name mapping"
 
 # ================================================================ team model
 # Poisson log-linear model  goals(i at home v j) ~ Poisson(mu * home * att_i * def_j).
 # Its maximum-likelihood equations only involve each club's total for/against over the
 # actual schedule, so it can be fitted to xG totals as well as goals. Fitting it on the
-# real 100-match schedule adjusts every club for the opponents it has met.
+# real schedule adjusts every club for the opponents it has met.
 def fit_strength(gf, ga, home, iters=500):
     att = pd.Series(1.0, clubs); dfn = pd.Series(1.0, clubs)
     mu = (gf.sum() / (2 * len(played)))
@@ -76,24 +158,17 @@ def fit_strength(gf, ga, home, iters=500):
         g = np.exp(np.log(dfn).mean()); dfn /= g; mu *= g
     return mu, att, dfn
 
+
 home_ratio = 0.5 * (H["Home GF"].sum() / H["Away GF"].sum()) + 0.5 * HOME_LONGRUN
-home = np.sqrt(home_ratio)            # applied to the home side; away side gets 1/sqrt via mu
 mu_g, att_g, def_g = fit_strength(C["Goals"], C["Conceded"], home_ratio)
 mu_x, att_x, def_x = fit_strength(C["xG"], C["xG against"], home_ratio)
 # blend on the log scale, then shrink towards average (regression to the mean)
 att = np.exp(SHRINK * (GOAL_W * np.log(att_g) + (1 - GOAL_W) * np.log(att_x)))
 dfn = np.exp(SHRINK * (GOAL_W * np.log(def_g) + (1 - GOAL_W) * np.log(def_x)))
 mu = np.exp(GOAL_W * np.log(mu_g) + (1 - GOAL_W) * np.log(mu_x))
-lam_home, lam_away = mu * home_ratio / np.sqrt(home_ratio), mu / np.sqrt(home_ratio)
 mu_h, mu_a = mu * home_ratio, mu        # expected goals for an average home / away side
 TEAMS = pd.DataFrame(dict(attack=att, defence=dfn, attack_raw_xg=att_x, defence_raw_xg=def_x)).round(3)
 TEAMS["net"] = (np.log(TEAMS.attack) - np.log(TEAMS.defence)).round(3)
-
-
-def match_probs(a, b, n=12):
-    M = np.outer(stats.poisson.pmf(range(n), a), stats.poisson.pmf(range(n), b))
-    return np.tril(M, -1).sum(), np.trace(M), np.triu(M, 1).sum()
-
 
 rows = []
 for _, f in upcoming.iterrows():
@@ -116,9 +191,9 @@ E[num] = E[num].apply(pd.to_numeric, errors="coerce").fillna(0)
 E["club"] = E["team"].map(TEAM)
 E["pos"] = E["element_type"].map(POS)
 E["price"] = E["now_cost"] / 10
-team_games = pd.concat([played.home, played.away]).value_counts()
+team_games = C["Played"]
 E["games"] = E["club"].map(team_games)
-team_xg = E.groupby("club")["expected_goals"].sum()          # Opta team xG (sum of its players)
+team_xg = E.groupby("club")["expected_goals"].sum()          # Opta team xG (sum of its current players)
 
 # availability for the next gameweeks: FPL's own chance-of-playing flag
 chance = pd.to_numeric(E["chance_of_playing_next_round"], errors="coerce")
@@ -174,38 +249,17 @@ PL = E[E["minutes"] >= 180].sort_values("proj_next5", ascending=False)[pcols].co
 PL.round(2).to_csv(OUT / "players_fpl.csv", index=False)
 model_vs_fpl_r = round(np.corrcoef(PL["proj_next_gw"], PL["ep_next"])[0, 1], 3)
 
-# ================================================================ academic tests
+# ================================================================ statistical tests
 acad = {}
-X = sheet("Expected points", 1); X = X[pd.to_numeric(X["Matches with xG"], errors="coerce").notna()].set_index("Club")
 d = pd.DataFrame({"pts": C["Points"], "gd": C["Goals"] - C["Conceded"],
-                  "xgd": C["xG"] - C["xG against"], "xpts": X["Expected points"].astype(float)})
+                  "xgd": C["xG"] - C["xG against"], "xpts": C["Expected points"]})
 acad["corr_points"] = d.corr().loc["pts"].round(3).to_dict()
-d["pdo"] = (100 * C["Goals"] / C["On target"] + C["Save %"]).round(2)
+d["pdo"] = (C["Shooting %"] + C["Save %"]).round(2)
 acad["pdo_vs_pts_minus_xpts_r"] = round(np.corrcoef(d["pdo"], d["pts"] - d["xpts"])[0, 1], 3)
 hp, ap = H["Home pts/game"], H["Away pts/game"]
 acad["home_adv_ppg"] = round((hp - ap).mean(), 3)
 acad["home_adv_wilcoxon_p"] = round(stats.wilcoxon(hp, ap).pvalue, 4)
 acad["home_goal_ratio"] = round(H["Home GF"].sum() / H["Away GF"].sum(), 3)
-tot = GM.filter(like="Scored ").iloc[:, :6].sum()
-dur = np.array([15, 15, 18, 15, 15, 21]); exp_ = tot.sum() * dur / dur.sum()
-acad["minute_chi2_p_stoppage_adjusted"] = round(stats.chisquare(tot.values, exp_).pvalue, 4)
-hist = SS[SS["Season"] != "2026/27"]
-rate = hist["Goals per match"].astype(float).mean() * 100
-g = int(round(float(SS.loc[SS["Season"] == "2026/27", "Goals per match"].iloc[0]) * 100))
-acad["goals_this_season"] = g
-acad["goals_poisson_two_sided_p"] = round(min(1, 2 * min(stats.poisson.cdf(g, rate), stats.poisson.sf(g - 1, rate))), 3)
-rest = RE.iloc[13:33, :10].copy()
-rest.columns = ["Club", "m", "avg_rest", "short_n", "short_ppg", "long_n", "long_ppg", "eu_n", "eu_ppg", "other_ppg"]
-rest = rest[rest["Club"].isin(C.index)]
-for c in rest.columns[1:]:
-    rest[c] = pd.to_numeric(rest[c], errors="coerce")
-both = rest[rest["short_ppg"].notna()]
-acad["rest_within"] = round((both["short_ppg"] - both["long_ppg"]).mean(), 3)
-acad["rest_raw"] = round(C.loc[both["Club"], "Points"].sum() / C.loc[both["Club"], "Played"].sum()
-                         - C.drop(both["Club"])["Points"].sum() / C.drop(both["Club"])["Played"].sum(), 3)
-REF = REF[pd.to_numeric(REF["Matches this season"], errors="coerce") >= 3].copy()
-hw = (REF["Matches this season"].astype(float) * REF["Home win %"].astype(float) / 100).round()
-acad["referee_homewin_chi2_p"] = round(stats.chi2_contingency(np.vstack([hw, REF["Matches this season"].astype(float) - hw]))[1], 3)
 # opponent adjustment: how much does the schedule change the xG-based strength ranking?
 raw_net = np.log(C["xG"] / C["xG"].mean()) - np.log(C["xG against"] / C["xG against"].mean())
 adj_net = np.log(att_x) - np.log(def_x)
@@ -213,81 +267,66 @@ acad["schedule_adj_rank_corr"] = round(stats.spearmanr(raw_net[clubs], adj_net[c
 # finishing persistence check across players: goals vs xG (FPL, 450+ min)
 q = E[E["minutes"] >= 450]
 acad["player_goals_xg_r"] = round(np.corrcoef(q["goals_scored"], q["expected_goals"])[0, 1], 3)
+# rest: points per game after a short (<= 4 days) vs longer league break, within the same club
+res = res.sort_values(["club", "kickoff"])
+res["rest_days"] = pd.to_datetime(res["kickoff"]).groupby(res["club"]).diff().dt.total_seconds() / 86400
+rr = res[res.rest_days.notna()].assign(short=lambda x: x.rest_days <= 4)
+by = rr.groupby(["club", "short"]).pts.mean().unstack()
+both = by.dropna()
+acad["rest_within"] = round((both[True] - both[False]).mean(), 3) if len(both) else None
+acad["rest_clubs"] = len(both)
 d["opp_adj_net"] = adj_net.round(3)
 d.assign(pts_minus_xpts=d.pts - d.xpts).round(2).to_csv(OUT / "team_luck.csv", index_label="club")
 
+minutes_rows = pd.DataFrame(columns=["bin", "goals", "expected"])
+if WB_OK:                                       # tests that need the workbook's event data
+    GM = sheet("Goals by minute"); GM = GM[GM["Club"].isin(clubs)].set_index("Club")
+    tot = GM.filter(like="Scored ").iloc[:, :6].sum()
+    dur = np.array([15, 15, 18, 15, 15, 21]); exp_ = tot.sum() * dur / dur.sum()
+    acad["minute_chi2_p_stoppage_adjusted"] = round(stats.chisquare(tot.values, exp_).pvalue, 4)
+    minutes_rows = pd.DataFrame(dict(bin=[c.replace("Scored ", "") for c in tot.index], goals=tot.values.astype(int),
+                                     expected=exp_.round(1)))
+    REF = sheet("Referees", header=1); REF = REF[REF["Referee"].notna() & (REF["Referee"] != "League average")]
+    REF = REF[pd.to_numeric(REF["Matches this season"], errors="coerce") >= 3].copy()
+    hw = (REF["Matches this season"].astype(float) * REF["Home win %"].astype(float) / 100).round()
+    acad["referee_homewin_chi2_p"] = round(stats.chi2_contingency(np.vstack([hw, REF["Matches this season"].astype(float) - hw]))[1], 3)
+
 # ================================================================ data checks
-HH = sheet("Head-to-head", 1); HH = HH[HH["Home"].isin(C.index)]
-h2h_zero = HH[HH["Meetings"] == 0]
-GT = sheet("Goal types").set_index("Club")
-goal_gap = (C["Goals"] - P.groupby("Club")["Goals"].sum().reindex(C.index).fillna(0)
-            - GT["Own goals in their favour"].reindex(C.index).fillna(0))
-CSs = sheet("Clean sheets").set_index("Club")
-LD = sheet("Least deserved results", None)
-xp_n = xp_bad = 0
-for _, r in LD.iterrows():
-    mx = re.match(r"([\d.]+)-([\d.]+)$", str(r[3])); pc = re.match(r"(\d+) / (\d+) / (\d+)", str(r[4]))
-    if mx and pc:
-        mine = np.array(match_probs(float(mx.group(1)), float(mx.group(2)), 15)) * 100
-        xp_n += 1
-        xp_bad += int(np.abs(mine - np.array([int(pc.group(i)) for i in (1, 2, 3)])).max() > 1)
-res = pd.concat([played.assign(club=played.home, gf=played.hg, ga=played.ag),
-                 played.assign(club=played.away, gf=played.ag, ga=played.hg)])
-res["pts"] = np.where(res.gf > res.ga, 3, np.where(res.gf == res.ga, 1, 0))
-rt = res.groupby("club")[["gf", "ga", "pts"]].sum()
-table_ok = ((rt.gf == C.Goals[rt.index]) & (rt.ga == C.Conceded[rt.index]) & (rt.pts == C.Points[rt.index]))
-norm = lambda s: re.sub(r"[^a-z ]", "", __import__("unicodedata").normalize("NFKD", str(s)).encode("ascii", "ignore").decode().lower())
-E["_full"] = (E.first_name + " " + E.second_name).map(norm); E["_web"] = E.web_name.map(norm)
-matched = agree = 0
-for _, r in P.iterrows():
-    n = norm(r.Player); cand = E[(E.club == r.Club) & ((E._full == n) | (E._web == n) | (E._web == n.split()[-1]) |
-                                                      (E._full.str.startswith(n.split()[0]) & E._full.str.endswith(n.split()[-1])))]
-    if len(cand) == 1:
-        matched += 1; agree += int(cand.goals_scored.iloc[0] == r.Goals)
-club_diff = []
-for _, r in P.iterrows():                      # same player, different club in the two sources?
-    n = norm(r.Player); cand = E[(E._full == n) | (E._web == n) |
-                                 (E._full.str.startswith(n.split()[0]) & E._full.str.endswith(n.split()[-1]))]
-    if len(cand) == 1 and cand.club.iloc[0] != r.Club:
-        club_diff.append(f"{r.Player} ({r.Club} → {cand.club.iloc[0]})")
-upc_mirror = len(FX) == 2 * len(upcoming)
+hist_goals = PH.groupby("pid").goals.sum()
+hist_xg = PH.groupby("pid").xg.sum()
+Ei = E.set_index("id")
+common = hist_goals.index.intersection(Ei.index)
+goals_ok = int((hist_goals[common] == Ei.loc[common, "goals_scored"]).sum())
+xg_ok = int(((hist_xg[common] - Ei.loc[common, "expected_goals"]).abs() < 0.05).sum())
+score_ok = ((played.h_goals + played.a_og == played.hg) & (played.a_goals + played.h_og == played.ag))
+xg_cover = ((played.hxg > 0) & (played.axg > 0))
+fx_per_club = FX.groupby("club").size()
 checks = [
-    dict(area="Clubs", check="Wins + draws + losses = played, and 3W + D = points",
-         status="pass" if ((C.Won + C.Drawn + C.Lost == C.Played).all() and (3 * C.Won + C.Drawn == C.Points).all()) else "issue", detail="All 20 clubs"),
-    dict(area="Clubs", check="League goals scored = goals conceded", status="pass" if C.Goals.sum() == C.Conceded.sum() else "issue",
+    dict(area="Table", check="Wins + draws + losses = played, and 3W + D = points",
+         status="pass" if ((C.Won + C.Drawn + C.Lost == C.Played).all() and (3 * C.Won + C.Drawn == C.Points).all()) else "issue",
+         detail=f"All 20 clubs, {len(played)} matches"),
+    dict(area="Table", check="League goals scored = goals conceded", status="pass" if C.Goals.sum() == C.Conceded.sum() else "issue",
          detail=f"{int(C.Goals.sum())} = {int(C.Conceded.sum())}"),
-    dict(area="Clubs", check="League xG = xG against", status="pass" if abs(C.xG.sum() - C['xG against'].sum()) < 0.05 else "issue",
-         detail=f"{C.xG.sum():.2f} = {C['xG against'].sum():.2f}"),
-    dict(area="Home & away", check="Home + away splits add up to the table",
-         status="pass" if (((H['Home GF'] + H['Away GF']) == C.Goals.reindex(H.index)).all()) else "issue",
-         detail=f"Home wins {int(H['Home W'].sum())} = away losses {int(H['Away L'].sum())}"),
-    dict(area="Clean sheets", check="Clean sheets = matches where the opponent failed to score",
-         status="pass" if CSs['Clean sheets'].sum() == CSs['Failed to score'].sum() else "issue",
-         detail=f"{int(CSs['Clean sheets'].sum())} = {int(CSs['Failed to score'].sum())}"),
-    dict(area="Expected points", check="Win/draw/loss % recomputed from each listed match's xG (Poisson)",
-         status="pass" if xp_bad == 0 else "issue", detail=f"{xp_n - xp_bad} of {xp_n} matches agree to within 1 point"),
-    dict(area="FPL cross-check", check="Table rebuilt from the official FPL match results",
-         status="pass" if table_ok.all() else "issue",
-         detail=f"Goals, conceded and points agree for {int(table_ok.sum())} of 20 clubs ({len(played)} matches)"),
-    dict(area="FPL cross-check", check="Player goals agree with official FPL data",
-         status="pass" if agree == matched else "minor", detail=f"{agree} of {matched} matched players"),
-    dict(area="FPL cross-check", check="Players listed at the same club in both sources",
-         status="issue" if club_diff else "pass",
-         detail=(f"{len(club_diff)} late-window transfers are still at their old club in the workbook: " + "; ".join(club_diff)
-                 + ". FPL lists the new clubs, and news reports confirm the moves checked (Ndiaye, Fernández, Marmoush). The workbook's player and with/without sheets are wrong for these.") if club_diff else "All matched players"),
-    dict(area="Fixtures", check="Next five gameweeks have a fixture for every club",
-         status="pass" if upc_mirror and (FX.groupby("event").size() == 20).all() else "minor",
-         detail=f"Gameweeks {GWS[0]}–{GWS[-1]}, {len(upcoming)} matches"),
-    dict(area="Head-to-head", check="Fixtures with no past meeting", status="issue" if len(h2h_zero) else "pass",
-         detail=f"{len(h2h_zero)} fixtures, all involving Man City or Man Utd, say 'no league meeting since 2000'. A club-name mismatch in the source; ignore these rows."),
-    dict(area="Players", check="Workbook player goals + own goals = club goals", status="pass" if (goal_gap == 0).all() else "minor",
-         detail="Off by one for " + ", ".join(f"{c} ({int(v):+d})" for c, v in goal_gap[goal_gap != 0].items())),
-    dict(area="Event data", check="Goal timing and game-state sheets cover every match",
-         status="minor", detail="98 of 100 matches have every goal timed; goal types cover 96"),
+    dict(area="Match data", check="Player goals + opponents' own goals = the official score of every match",
+         status="pass" if score_ok.all() else "issue", detail=f"{int(score_ok.sum())} of {len(played)} matches"),
+    dict(area="Match data", check="Every match has xG for both clubs (from player histories)",
+         status="pass" if xg_cover.all() else "issue", detail=f"{int(xg_cover.sum())} of {len(played)} matches"),
+    dict(area="Players", check="Season goals = sum of each player's match goals",
+         status="pass" if goals_ok == len(common) else "minor", detail=f"{goals_ok} of {len(common)} players"),
+    dict(area="Players", check="Season xG = sum of each player's match xG (within 0.05)",
+         status="pass" if xg_ok == len(common) else "minor", detail=f"{xg_ok} of {len(common)} players"),
+    dict(area="Fixtures", check=f"Next gameweeks ({GWS[0]}–{GWS[-1]}) have a fixture for every club",
+         status="pass" if (fx_per_club.reindex(clubs).fillna(0) == len(GWS)).all() else "minor",
+         detail=(f"{len(upcoming)} matches" if (fx_per_club.reindex(clubs).fillna(0) == len(GWS)).all() else
+                 "Blank or double gameweeks: " + ", ".join(f"{c} {int(n)}" for c, n in fx_per_club.reindex(clubs).fillna(0).items() if n != len(GWS)))),
+    dict(area="Understat", check="Match xG cross-check against Understat",
+         status="pass" if us_r is not None and us_r > 0.8 else "minor", detail=US_STATUS),
+    dict(area="Workbook", check="GoalSoon workbook", status="pass" if WB_OK else "minor", detail=WB_STATUS),
 ]
 
 # ================================================================ print
-print(f"Next GW {NEXT}; model mu={mu:.2f}, home ratio={home_ratio:.3f}, shrink={SHRINK}, goals weight={GOAL_W}")
+print(f"Data to GW {NEXT - 1} ({len(played)} matches); next GW {NEXT}; model mu={mu:.2f}, "
+      f"home ratio={home_ratio:.3f}, shrink={SHRINK:.3f}, goals weight={GOAL_W}")
 print("\n=== Team strength (opponent-adjusted, shrunk; >1 attack good, <1 defence good) ===")
 print(TEAMS.sort_values("net", ascending=False).to_string())
 print(f"\n=== GW{GWS[0]}-{GWS[-1]} team projections ===")
@@ -296,9 +335,11 @@ for pos in ["FWD", "MID", "DEF", "GKP"]:
     print(f"\n=== {pos}: projected FPL points GW{GWS[0]}-{GWS[-1]} ===")
     print(PL[PL.pos == pos].head(10).drop(columns="news").round(2).to_string(index=False))
 print(f"\nOur next-GW projection vs FPL's own ep_next: r = {model_vs_fpl_r}")
+print("\n=== Luck: points vs expected points ===")
+print(d.assign(pts_minus_xpts=d.pts - d.xpts).sort_values("pts_minus_xpts").round(2).to_string())
 print("\n=== Biggest xG underperformers (450+ min) ===")
 print(E[E.minutes >= 450].sort_values("finishing_gap")[["name", "club", "goals_scored", "expected_goals", "finishing_gap"]].head(8).round(2).to_string(index=False))
-print("\n=== Academic ===")
+print("\n=== Statistical tests ===")
 for k, v in acad.items():
     print(f"{k}: {v}")
 print("\n=== Checks ===")
@@ -308,8 +349,10 @@ for c in checks:
 # ================================================================ dashboard export
 code = Path(__file__).read_text(encoding="utf8")
 DASH = OUT / "dash"; DASH.mkdir(exist_ok=True)
-meta = [dict(label="analysis.py", value=code, type="code", lang="python"),
-        dict(label="Input", value=f"{Path(F).name}; FPL API bootstrap-static and fixtures")]
+sources = "FPL API (bootstrap-static, fixtures, player histories)"
+sources += "; Understat" if us_r is not None else ""
+sources += f"; {Path(F).name}" if WB_OK else ""
+meta = [dict(label="analysis.py", value=code, type="code", lang="python"), dict(label="Input", value=sources)]
 
 
 def dump(name, df):
@@ -317,7 +360,7 @@ def dump(name, df):
     (DASH / f"{name}.json").write_text(json.dumps(dict(rows=rows, meta=meta), ensure_ascii=False), encoding="utf8")
 
 
-dump("luck", d.assign(pts_minus_xpts=d.pts - d.xpts).round(2).reset_index().rename(columns={"index": "club", "Club": "club"}))
+dump("luck", d.assign(pts_minus_xpts=d.pts - d.xpts).round(2).reset_index().rename(columns={"index": "club"}))
 dump("next5", team5.reset_index())
 dump("fixtures", FX[["club", "event", "opp", "ha", "xGF", "xGA", "cs", "win"]].round(3))
 dump("teams", TEAMS.reset_index().rename(columns={"index": "club"}))
@@ -325,7 +368,7 @@ pl_out = PL.copy()
 pl_out["avail_pct"] = (pl_out["avail"] * 100).round().astype(int)
 pl_out["selected_by_percent"] = pl_out["selected_by_percent"].round(1)
 dump("players", pl_out.drop(columns=["avail"]).round(2))
-tests = pd.DataFrame([
+tests = [
     dict(id="corr_gd", test="Correlation of points with goal difference", estimate=acad["corr_points"]["gd"], p=None),
     dict(id="corr_xgd", test="Correlation of points with xG difference", estimate=acad["corr_points"]["xgd"], p=None),
     dict(id="corr_xpts", test="Correlation of points with expected points", estimate=acad["corr_points"]["xpts"], p=None),
@@ -335,13 +378,13 @@ tests = pd.DataFrame([
     dict(id="model_fpl", test="Our next-gameweek projection vs FPL's own expected points (r)", estimate=model_vs_fpl_r, p=None),
     dict(id="home", test="Home minus away points per game", estimate=acad["home_adv_ppg"], p=acad["home_adv_wilcoxon_p"]),
     dict(id="home_goals", test="Home goals per away goal", estimate=acad["home_goal_ratio"], p=None),
-    dict(id="minutes", test="Goals spread evenly over time (stoppage-adjusted)", estimate=None, p=acad["minute_chi2_p_stoppage_adjusted"]),
-    dict(id="rate", test="Goals after 100 matches vs previous 10 season starts", estimate=acad["goals_this_season"], p=acad["goals_poisson_two_sided_p"]),
-    dict(id="rest", test="Short rest minus long rest, same club (points per game)", estimate=acad["rest_within"], p=None),
-    dict(id="rest_raw", test="Clubs with short-rest matches vs the rest (points per game gap)", estimate=acad["rest_raw"], p=None),
-    dict(id="referee", test="Referees differ in home win rate", estimate=None, p=acad["referee_homewin_chi2_p"]),
-])
-dump("tests", tests)
-dump("minutes", pd.DataFrame(dict(bin=[c.replace("Scored ", "") for c in tot.index], goals=tot.values.astype(int), expected=exp_.round(1))))
+    dict(id="rest", test=f"Short (≤4 days) minus longer league rest, same club (points per game, {acad['rest_clubs']} clubs)",
+         estimate=acad["rest_within"], p=None),
+]
+if WB_OK:
+    tests += [dict(id="minutes", test="Goals spread evenly over time (stoppage-adjusted)", estimate=None, p=acad["minute_chi2_p_stoppage_adjusted"]),
+              dict(id="referee", test="Referees differ in home win rate", estimate=None, p=acad["referee_homewin_chi2_p"])]
+dump("tests", pd.DataFrame(tests))
+dump("minutes", minutes_rows)
 dump("checks", pd.DataFrame(checks))
 print("\nDashboard files written to", DASH)

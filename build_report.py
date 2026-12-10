@@ -147,7 +147,7 @@ h2,h3,.note{break-after:avoid}
 <h2>Statistical findings</h2>
 <div class="two">
 <div><div class="scroll"><table id="tests"></table></div></div>
-<div><h3 style="margin:0 0 4px;font-size:15px">When goals are scored</h3>
+<div id="minBlock"><h3 style="margin:0 0 4px;font-size:15px">When goals are scored</h3>
 <p class="note">Goals per 15-minute window against the number expected if goals were spread evenly (stoppage time included).</p>
 <div id="minChart"></div></div>
 </div>
@@ -158,7 +158,7 @@ h2,h3,.note{break-after:avoid}
 <div class="scroll"><table id="ctable"></table></div>
 </section>
 
-<footer>Sources: GoalSoon weekly workbook and the official Fantasy Premier League API. Ten matches is a small sample, so every estimate here is noisy.</footer>
+<footer>Sources: the official Fantasy Premier League API (results and every player's match history, with Opta xG); Understat and the GoalSoon workbook when available. Updated automatically after each gameweek. Early-season samples are small, so every estimate here is noisy.</footer>
 </main>
 
 <script id="data" type="application/json">__DATA__</script>
@@ -371,9 +371,10 @@ table($('#tests'), [
   {k:'p', label:'p-value', num:true, sort:false, fmt:v => v == null ? '—' : (+v).toFixed(3)}
 ], D.tests, 'id', false);
 
-/* goal timing */
+/* goal timing (needs the optional workbook's event data) */
 (function(){
   const t = $('#minChart');
+  if (!D.minutes.length) { $('#minBlock').remove(); return; }
   const draw = () => {
     const W = Math.max(280, t.clientWidth), H = 220, padL = 30, padB = 26;
     const max = Math.max(...D.minutes.flatMap(r => [r.goals, r.expected])) * 1.1;
