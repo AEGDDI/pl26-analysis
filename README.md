@@ -14,7 +14,7 @@ The pipeline does three things:
 
 A GitHub Action reruns everything twice a week and commits the results:
 
-- [`out/report.html`](out/report.html): interactive report (fixture heatmap, filterable player table, luck and strength charts, statistical findings, data checks). It is a single file that opens offline in any browser. To send it as a document, print it to PDF (A4 landscape).
+- **[Live report](https://aegddi.github.io/pl26-analysis/out/report.html)** ([`out/report.html`](out/report.html)): interactive report (fixture heatmap, filterable player table, luck and strength charts, statistical findings, data checks). It is a single file that opens offline in any browser. To send it as a document, print it to PDF (A4 landscape).
 - [`out/summary.txt`](out/summary.txt): the full printed summary.
 - [`out/*.csv`](out/): the tables behind the report.
 
