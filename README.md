@@ -44,6 +44,7 @@ python fpl_fetch.py                 # latest FPL data into data/fpl/ (about 500 
 python understat_fetch.py           # optional: Understat match xG into data/understat/
 python -X utf8 analysis.py > out/summary.txt
 python build_report.py              # out/report.html
+python -X utf8 backtest.py          # optional: rolling back-test of the team model
 ```
 
 `analysis.py` also accepts a GoalSoon workbook (`premier-league-2627-sofar.xlsx` in the project folder, or a path as the first argument). It is used only if it covers the same matches as the FPL data, and then adds two tests that need event data: goal timing and referees.
@@ -58,6 +59,7 @@ python build_report.py              # out/report.html
 | `players_fpl.csv` | Players with 180+ minutes: price, ownership, xG, xA, projected points, points per £m |
 | `team_luck.csv` | Points, expected points, goal and xG difference, shooting % plus save %, opponent-adjusted strength |
 | `report.html` | Standalone report built from `out/dash/*.json` |
+| `backtest_summary.csv`, `backtest_matches.csv`, `backtest_grid.csv` | Back-test scores by forecaster, every prediction, and the shrinkage × goals-weight grid |
 
 ## Method
 
@@ -79,9 +81,24 @@ python build_report.py              # out/report.html
 
 **Rest days.** Days since the club's previous league match; points per game after short rest (4 days or less) are compared with the same club's points after longer rest. European and cup matches are not in the FPL data, so rest counts league matches only.
 
+## Back-test
+
+`backtest.py` checks the team model on this season's data without looking ahead. For each gameweek k from 3 to 13 it fits the model on gameweeks 1 to k only, predicts every match of gameweek k + 1, and scores the win/draw/loss chances against the results: 110 matches in all.
+
+| Forecaster | Log-loss | Brier | RPS | Accuracy |
+| --- | --- | --- | --- | --- |
+| Model (25% goals / 75% xG, pulled to average) | **1.050** | **0.631** | **0.211** | 45% |
+| xG only, pulled to average | 1.060 | 0.638 | 0.213 | 44% |
+| Model without pulling to average | 1.061 | 0.639 | 0.214 | 46% |
+| Goals only, pulled to average | 1.085 | 0.656 | 0.224 | 42% |
+| Home advantage only (all clubs equal) | 1.089 | 0.660 | 0.226 | 43% |
+| Base rates (share of home wins, draws, away wins so far) | 1.095 | 0.664 | 0.228 | 40% |
+
+Lower is better for log-loss, Brier and RPS. The model beats both baselines on every probability score, and xG carries most of the information: goals alone are barely better than treating every club as equal. Against the home-advantage-only baseline the log-loss gain is 0.040, with a paired bootstrap 95% interval of −0.086 to +0.008, so with 110 matches the improvement is likely but not yet statistically certain. Across a grid of shrinkage K (0 to 15) and goals weight (0 to 1), the existing settings (K = 4.08, 25% goals) give the lowest log-loss, but the grid is chosen on the same 110 matches, so this supports the settings rather than tuning them.
+
 ## Limitations
 
-- Early in the season every estimate is noisy.
+- Early in the season every estimate is noisy, and the back-test covers only 110 matches of one season.
 - The team model uses season totals, so it does not yet weight recent form, although the per-match xG needed for that is now available.
 - Minutes, availability and bonus come from season averages, not recent matches.
 - Defensive actions vary more from match to match than a Poisson distribution allows, so defensive-contribution points are approximate.

@@ -30,9 +30,7 @@ pd.set_option("display.width", 220)
 # Regression to the mean: the GoalSoon workbook's back-test found that 71% of a club's
 # rating gap after 10 matches carried over. Written as n / (n + K), that gives K = 4.08,
 # so the pull towards average weakens as the season goes on.
-SHRINK_K = 10 * (1 - 0.71) / 0.71
-GOAL_W = 0.25        # workbook's best blend: 25% goals + 75% xG
-HOME_LONGRUN = 1.25  # long-run PL ratio of home to away goals
+from model import GOAL_W, HOME_LONGRUN, SHRINK_K, match_probs, team_model  # noqa: E402
 HORIZON = 5          # gameweeks to project
 DC_THRESHOLD = {2: 10, 3: 12, 4: 12}   # FPL defensive-contribution thresholds (DEF CBIT 10; MID/FWD CBIRT 12)
 
@@ -76,11 +74,6 @@ side = PH.groupby(["fid", "side"])[["xg", "goals", "og", "saves"]].sum().unstack
 side.columns = [f"{side_}_{stat}" for stat, side_ in side.columns]
 played = played.merge(side, left_on="fid", right_index=True, how="left").fillna(0)
 played["hxg"], played["axg"] = played["h_xg"], played["a_xg"]
-
-
-def match_probs(a, b, n=12):
-    M = np.outer(stats.poisson.pmf(range(n), a), stats.poisson.pmf(range(n), b))
-    return np.tril(M, -1).sum(), np.trace(M), np.triu(M, 1).sum()
 
 
 probs = np.array([match_probs(r.hxg, r.axg) for r in played.itertuples()])
@@ -140,33 +133,14 @@ if UNDERSTAT.exists():
         US_STATUS = f"only {us_n} matches matched by club name; check the name mapping"
 
 # ================================================================ team model
-# Poisson log-linear model  goals(i at home v j) ~ Poisson(mu * home * att_i * def_j).
-# Its maximum-likelihood equations only involve each club's total for/against over the
-# actual schedule, so it can be fitted to xG totals as well as goals. Fitting it on the
-# real schedule adjusts every club for the opponents it has met.
-def fit_strength(gf, ga, home, iters=500):
-    att = pd.Series(1.0, clubs); dfn = pd.Series(1.0, clubs)
-    mu = (gf.sum() / (2 * len(played)))
-    for _ in range(iters):
-        lh = mu * home * att[played.home].values * dfn[played.away].values
-        la = mu * att[played.away].values * dfn[played.home].values
-        pred_for = pd.Series(lh, played.home.values).groupby(level=0).sum().add(pd.Series(la, played.away.values).groupby(level=0).sum(), fill_value=0)
-        pred_ag = pd.Series(lh, played.away.values).groupby(level=0).sum().add(pd.Series(la, played.home.values).groupby(level=0).sum(), fill_value=0)
-        att *= gf[clubs] / pred_for[clubs]
-        dfn *= ga[clubs] / pred_ag[clubs]
-        g = np.exp(np.log(att).mean()); att /= g; mu *= g
-        g = np.exp(np.log(dfn).mean()); dfn /= g; mu *= g
-    return mu, att, dfn
-
-
-home_ratio = 0.5 * (H["Home GF"].sum() / H["Away GF"].sum()) + 0.5 * HOME_LONGRUN
-mu_g, att_g, def_g = fit_strength(C["Goals"], C["Conceded"], home_ratio)
-mu_x, att_x, def_x = fit_strength(C["xG"], C["xG against"], home_ratio)
-# blend on the log scale, then shrink towards average (regression to the mean)
-att = np.exp(SHRINK * (GOAL_W * np.log(att_g) + (1 - GOAL_W) * np.log(att_x)))
-dfn = np.exp(SHRINK * (GOAL_W * np.log(def_g) + (1 - GOAL_W) * np.log(def_x)))
-mu = np.exp(GOAL_W * np.log(mu_g) + (1 - GOAL_W) * np.log(mu_x))
-mu_h, mu_a = mu * home_ratio, mu        # expected goals for an average home / away side
+# Poisson log-linear model fitted on goals and on xG over the actual schedule (so every
+# club is adjusted for the opponents it has met), blended and pulled towards average.
+# See model.py.
+TM = team_model(played, clubs)
+att, dfn, att_x, def_x = TM["att"], TM["dfn"], TM["att_x"], TM["def_x"]
+mu_h, mu_a, home_ratio = TM["mu_h"], TM["mu_a"], TM["home_ratio"]
+mu = mu_a
+assert abs(TM["shrink"] - SHRINK) < 1e-12
 TEAMS = pd.DataFrame(dict(attack=att, defence=dfn, attack_raw_xg=att_x, defence_raw_xg=def_x)).round(3)
 TEAMS["net"] = (np.log(TEAMS.attack) - np.log(TEAMS.defence)).round(3)
 
