@@ -6,7 +6,7 @@ FPL projections and statistical analysis of the 2026/27 Premier League season, b
 
 The pipeline does three things:
 
-1. **Checks the data.** It rebuilds every match score from the players' goals and own goals, checks that every match has xG for both clubs, and checks player season totals against their match-by-match histories.
+1. **Checks the data.** It rebuilds every match score from the players' goals and own goals, checks that every match has xG for both clubs and is counted in the team model, and checks player season totals against their match-by-match histories.
 2. **Projects FPL points.** It fits an opponent-adjusted team model, projects every fixture in the next five gameweeks, and projects FPL points for every player.
 3. **Runs statistical tests.** It compares points with goal difference, xG difference and expected points, and looks at finishing and goalkeeping luck, home advantage, the effect of adjusting for opponents, and rest days.
 
@@ -67,13 +67,36 @@ python -X utf8 backtest.py          # optional: rolling back-test of the team mo
 
 **Expected points.** For each match, the two clubs' xG are treated as the means of two independent Poisson distributions, giving win, draw and loss chances and so expected points.
 
-**Team strength.** A Poisson model: goals = average × home edge × attack × opponent's defence. It is fitted on the matches actually played, so each club is adjusted for the opponents it has faced. The fitting equations only need each club's totals for and against, so it is fitted on goals and on xG, and the two fits are mixed 25% goals and 75% xG on the log scale (the mix that best predicted the rest of earlier seasons in the GoalSoon back-test).
+**Team model.** Each side's expected goals in a fixture are a product of four factors:
 
-**Pulling towards average.** Early in the season, part of every club's gap from average is luck. The GoalSoon back-test found that about 71% of the gap after 10 matches carried on over the rest of the season. Written as n / (n + K), that gives K = 4.08, so the share kept is 0.71 after 10 matches, 0.77 after 14, and 0.90 after 38. This extension to other points of the season is an assumption, not re-measured.
+```
+home goals = μ × home edge × home attack × away defence
+away goals = μ ×             away attack × home defence
+```
 
-**Home edge.** The average of this season's home-to-away goal ratio and a long-run 1.25.
+| Factor | Meaning | How it is calculated |
+| --- | --- | --- |
+| μ | Goals an average club scores away to an average club | Estimated once from goals and once from xG, together with the attack and defence strengths, then mixed |
+| Home edge | How much more the home side scores | Half this season's ratio of home to away goals, half a long-run 1.25 |
+| Attack | 1 = average, above 1 = scores more | Goals (or xG) for, divided by what an average attack would have produced against the same opponents at the same venues |
+| Defence | 1 = average, below 1 = concedes less | Goals (or xG) against, divided by what an average defence would have conceded to the same opponents at the same venues |
 
-**Fixtures.** The home side's expected goals come from the formula above. Clean-sheet chance = exp(−expected goals against). Win, draw and loss chances come from two independent Poisson distributions.
+The steps are:
+
+1. **Adjust for opponents.** Attack and defence depend on each other (a goal against a good defence is worth more), so `fit_strength` starts with every club at 1 and updates all the strengths in turn until they settle. This gives the maximum-likelihood fit of a Poisson model, which needs only each club's totals for and against and the fixtures played. Strengths are scaled so that their geometric mean is 1.
+2. **Mix goals and xG.** The fit is done once on goals and once on xG, and the two are averaged on the log scale with weights of 25% and 75% (the mix that best predicted the rest of earlier seasons in the GoalSoon back-test). μ is mixed in the same way.
+3. **Pull towards average.** Early in the season, part of every club's gap from average is luck, so the log of each strength is multiplied by n / (n + K), where n is matches played. The GoalSoon back-test found that about 71% of the gap after 10 matches carried on over the rest of the season, which gives K = 4.08. The share kept is therefore 0.71 after 10 matches, 0.79 after 15 and 0.90 after 38. Using the same K at other points of the season is an assumption, not re-measured.
+
+**Fixtures.** Goals for the two sides are treated as independent Poisson variables with the means above. The chance of each score is the product of the two Poisson probabilities, and adding up the scores gives the win, draw and loss chances. Clean-sheet chance = exp(−expected goals against).
+
+**Worked example: Manchester City v Hull, gameweek 16** (data to gameweek 15, 150 matches).
+
+- Home edge: 233 home goals / 186 away goals = 1.253, so 0.5 × 1.253 + 0.5 × 1.25 = 1.251.
+- μ: 1.268 from goals and 1.473 from xG, mixed to 1.419.
+- Hull's attack: 0.959 from goals (21 scored) and 0.712 from xG (16.8), mixed to 0.767. After 15 matches 0.786 of the log gap is kept, so 0.767^0.786 = 0.812.
+- City: 1.419 × 1.251 × 1.234 (City attack) × 0.930 (Hull defence) = 2.04 expected goals.
+- Hull: 1.419 × 0.812 (Hull attack) × 0.907 (City defence) = 1.045 expected goals.
+- Chances: City 60%, draw 21%, Hull 19%.
 
 **Players.** A player's expected goals in a fixture = his share of his club's xG per 90 minutes × the club's expected goals in that fixture × his usual share of the minutes × FPL's chance of playing. Assists are worked out the same way from xA. Points use FPL's own scoring rules, read from the API, including appearance points, goals conceded, saves (scaled by the opponent's strength), defensive contributions (10 for defenders, 12 for others, with a Poisson spread), bonus per start, and yellow cards.
 
@@ -83,22 +106,27 @@ python -X utf8 backtest.py          # optional: rolling back-test of the team mo
 
 ## Back-test
 
-`backtest.py` checks the team model on this season's data without looking ahead. For each gameweek k from 3 to 13 it fits the model on gameweeks 1 to k only, predicts every match of gameweek k + 1, and scores the win/draw/loss chances against the results: 110 matches in all.
+`backtest.py` checks the team model on this season's data without looking ahead. For each gameweek k from 3 to 14 it fits the model on gameweeks 1 to k only, predicts every match of gameweek k + 1, and scores the win/draw/loss chances against the results: 120 matches in all. It is run by hand, so this section covers data to gameweek 15.
 
 | Forecaster | Log-loss | Brier | RPS | Accuracy |
 | --- | --- | --- | --- | --- |
-| Model (25% goals / 75% xG, pulled to average) | **1.050** | **0.631** | **0.211** | 45% |
-| xG only, pulled to average | 1.060 | 0.638 | 0.213 | 44% |
-| Model without pulling to average | 1.061 | 0.639 | 0.214 | 46% |
-| Goals only, pulled to average | 1.085 | 0.656 | 0.224 | 42% |
-| Home advantage only (all clubs equal) | 1.089 | 0.660 | 0.226 | 43% |
-| Base rates (share of home wins, draws, away wins so far) | 1.095 | 0.664 | 0.228 | 40% |
+| Model (25% goals / 75% xG, pulled to average) | **1.046** | **0.628** | **0.210** | 47% |
+| Model without pulling to average | 1.055 | 0.635 | 0.212 | 48% |
+| xG only, pulled to average | 1.059 | 0.638 | 0.213 | 43% |
+| Goals only, pulled to average | 1.068 | 0.644 | 0.219 | 44% |
+| Home advantage only (all clubs equal) | 1.090 | 0.661 | 0.226 | 43% |
+| Base rates (share of home wins, draws, away wins so far) | 1.094 | 0.663 | 0.228 | 40% |
 
-Lower is better for log-loss, Brier and RPS. The model beats both baselines on every probability score, and xG carries most of the information: goals alone are barely better than treating every club as equal. Against the home-advantage-only baseline the log-loss gain is 0.040, with a paired bootstrap 95% interval of −0.086 to +0.008, so with 110 matches the improvement is likely but not yet statistically certain. Across a grid of shrinkage K (0 to 15) and goals weight (0 to 1), the existing settings (K = 4.08, 25% goals) give the lowest log-loss, but the grid is chosen on the same 110 matches, so this supports the settings rather than tuning them.
+Lower is better for log-loss, Brier and RPS.
+
+- **Against the baselines.** The model beats both on every score. Its log-loss is 0.044 lower than the home-advantage-only baseline, with a paired bootstrap 95% interval of −0.087 to +0.001, so the improvement is likely but not yet certain.
+- **Between versions of the model.** The differences are too small to separate with 120 matches. In particular, the data do not yet show that xG predicts better than goals, or that the mix beats either one.
+- **Settings.** Across a grid of K (0 to 15) and goals weight (0 to 1), the chosen settings (K = 4.08, 25% goals) are within 0.002 of the lowest log-loss. They come from earlier seasons and were not tuned on these matches.
+- **Known bias.** In these matches the model expects 3.09 goals per match against 2.78 scored, because total xG this season is higher than total goals and the xG fit has most of the weight. It also gives draws an average chance of 23%, while 29% of the matches were drawn. With 120 matches both gaps could still be partly chance.
 
 ## Limitations
 
-- Early in the season every estimate is noisy, and the back-test covers only 110 matches of one season.
+- Early in the season every estimate is noisy, and the back-test covers only 120 matches of one season.
 - The team model uses season totals, so it does not yet weight recent form, although the per-match xG needed for that is now available.
 - Minutes, availability and bonus come from season averages, not recent matches.
 - Defensive actions vary more from match to match than a Poisson distribution allows, so defensive-contribution points are approximate.

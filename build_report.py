@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 DASH = ROOT / "out" / "dash"
 OUT = ROOT / "out" / "report.html"
-NAMES = ["players", "next5", "fixtures", "luck", "teams", "tests", "minutes", "checks"]
+NAMES = ["players", "next5", "fixtures", "luck", "teams", "tests", "minutes", "checks", "info"]
 
 
 def main() -> None:
@@ -186,8 +186,8 @@ const sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1);
 
 /* header + key numbers */
 const evs = [...new Set(D.fixtures.map(r => r.event))].sort((a,b) => a-b);
-const lastGw = evs[0] - 1;
-$('#sub').textContent = `Data to gameweek ${lastGw} · projections for gameweeks ${evs[0]}–${evs[evs.length-1]} · built ${D.built}`;
+const {last_gw: lastGw, matches: nMatches} = D.info[0];
+$('#sub').textContent = `Data to gameweek ${lastGw} (${nMatches} matches) · projections for gameweeks ${evs[0]}–${evs[evs.length-1]} · built ${D.built}`;
 const top = [...D.players].sort((a,b) => b.proj_next5 - a.proj_next5)[0];
 const cs = [...D.next5].sort((a,b) => b.exp_clean_sheets - a.exp_clean_sheets)[0];
 const luckSorted = [...D.luck].sort((a,b) => b.pts_minus_xpts - a.pts_minus_xpts);

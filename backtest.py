@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from model import GOAL_W, SHRINK_K, match_probs, team_model
+from model import GOAL_W, SHRINK_K, is_played, match_probs, team_model
 
 FPL = Path("data/fpl")
 OUT = Path("out"); OUT.mkdir(exist_ok=True)
@@ -28,7 +28,7 @@ TEAM = {t["id"]: t["name"] for t in B["teams"]}
 clubs = sorted(TEAM.values())
 
 played = pd.DataFrame([dict(fid=x["id"], event=x["event"], home=TEAM[x["team_h"]], away=TEAM[x["team_a"]],
-                            hg=x["team_h_score"], ag=x["team_a_score"]) for x in FXR if x["finished"]])
+                            hg=x["team_h_score"], ag=x["team_a_score"]) for x in FXR if is_played(x)])
 xg = {}
 for hist in HIST.values():
     for h in hist:
@@ -130,8 +130,10 @@ G.to_csv(OUT / "backtest_grid.csv", index=False)
 
 pd.set_option("display.width", 200)
 print(f"Rolling back-test: fit on GW1..k, predict GW k+1, k = {FIRST_ORIGIN}..{last - 1}; {n} matches predicted.")
-print(f"Outcome shares in the test matches: H {np.mean(M.result[:n] == 0):.0%}, D {np.mean(M.result[:n] == 1):.0%}, "
-      f"A {np.mean(M.result[:n] == 2):.0%}")
+mm = M[M.forecaster == main]      # one row per match (M repeats each match once per forecaster)
+obs = np.bincount(mm.result, minlength=3) / n
+print(f"Outcome shares in the test matches: H {obs[0]:.1%}, D {obs[1]:.1%}, A {obs[2]:.1%}")
+print(f"Average chances given by the model:  H {mm.pH.mean():.1%}, D {mm.pD.mean():.1%}, A {mm.pA.mean():.1%}")
 print("\n" + summary.round(4).to_string())
 print(f"\nLog-loss gap, model minus home-only: {d.mean():+.4f} "
       f"(95% bootstrap interval {np.percentile(boot, 2.5):+.4f} to {np.percentile(boot, 97.5):+.4f}; "

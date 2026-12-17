@@ -8,6 +8,16 @@ GOAL_W = 0.25                        # blend: 25% goals + 75% xG (log scale)
 HOME_LONGRUN = 1.25                  # long-run PL ratio of home to away goals
 
 
+def is_played(x):
+    """True once an FPL fixture has ended.
+
+    FPL sets `finished_provisional` at full time but `finished` only after bonus points are
+    confirmed, which can be a day later. Player histories already include the match by then,
+    so relying on `finished` alone would drop a whole gameweek from the team model.
+    """
+    return bool(x["finished"] or x.get("finished_provisional"))
+
+
 def match_probs(a, b, n=12):
     """Home win, draw, away win probabilities for two independent Poisson means."""
     M = np.outer(stats.poisson.pmf(range(n), a), stats.poisson.pmf(range(n), b))

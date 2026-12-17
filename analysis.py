@@ -30,7 +30,7 @@ pd.set_option("display.width", 220)
 # Regression to the mean: the GoalSoon workbook's back-test found that 71% of a club's
 # rating gap after 10 matches carried over. Written as n / (n + K), that gives K = 4.08,
 # so the pull towards average weakens as the season goes on.
-from model import GOAL_W, HOME_LONGRUN, SHRINK_K, match_probs, team_model  # noqa: E402
+from model import GOAL_W, HOME_LONGRUN, SHRINK_K, is_played, match_probs, team_model  # noqa: E402
 HORIZON = 5          # gameweeks to project
 DC_THRESHOLD = {2: 10, 3: 12, 4: 12}   # FPL defensive-contribution thresholds (DEF CBIT 10; MID/FWD CBIRT 12)
 
@@ -54,9 +54,10 @@ GWS = [g for g in range(NEXT, NEXT + HORIZON) if g <= max(e["id"] for e in B["ev
 
 played = pd.DataFrame([dict(fid=x["id"], event=x["event"], kickoff=x["kickoff_time"], home=TEAM[x["team_h"]],
                             away=TEAM[x["team_a"]], hg=x["team_h_score"], ag=x["team_a_score"])
-                       for x in FXR if x["finished"]])
+                       for x in FXR if is_played(x)])
+LAST = int(played.event.max())      # last gameweek with a counted match
 upcoming = pd.DataFrame([dict(event=x["event"], home=TEAM[x["team_h"]], away=TEAM[x["team_a"]], kickoff=x["kickoff_time"])
-                         for x in FXR if not x["finished"] and x["event"] in GWS])
+                         for x in FXR if not is_played(x) and x["event"] in GWS])
 clubs = sorted(TEAM.values())
 
 # ================================================================ per-match team stats from player histories
@@ -275,6 +276,8 @@ xg_ok = int(((hist_xg[common] - Ei.loc[common, "expected_goals"]).abs() < 0.05).
 score_ok = ((played.h_goals + played.a_og == played.hg) & (played.a_goals + played.h_og == played.ag))
 xg_cover = ((played.hxg > 0) & (played.axg > 0))
 fx_per_club = FX.groupby("club").size()
+missing_fx = set(PH.fid) - set(played.fid)      # matches in the player histories but not in the team model
+late_fx = [x for x in FXR if x["event"] and x["event"] < NEXT and not is_played(x)]
 checks = [
     dict(area="Table", check="Wins + draws + losses = played, and 3W + D = points",
          status="pass" if ((C.Won + C.Drawn + C.Lost == C.Played).all() and (3 * C.Won + C.Drawn == C.Points).all()) else "issue",
@@ -285,6 +288,12 @@ checks = [
          status="pass" if score_ok.all() else "issue", detail=f"{int(score_ok.sum())} of {len(played)} matches"),
     dict(area="Match data", check="Every match has xG for both clubs (from player histories)",
          status="pass" if xg_cover.all() else "issue", detail=f"{int(xg_cover.sum())} of {len(played)} matches"),
+    dict(area="Match data", check="Every match in the player histories is counted in the team model",
+         status="pass" if not missing_fx else "issue",
+         detail=f"{PH.fid.nunique() - len(missing_fx)} of {PH.fid.nunique()} matches"),
+    dict(area="Match data", check=f"Every fixture of gameweeks 1–{NEXT - 1} has been played",
+         status="pass" if not late_fx else "minor",
+         detail=f"{len(late_fx)} not finished" if late_fx else f"{len(played)} matches"),
     dict(area="Players", check="Season goals = sum of each player's match goals",
          status="pass" if goals_ok == len(common) else "minor", detail=f"{goals_ok} of {len(common)} players"),
     dict(area="Players", check="Season xG = sum of each player's match xG (within 0.05)",
@@ -299,7 +308,7 @@ checks = [
 ]
 
 # ================================================================ print
-print(f"Data to GW {NEXT - 1} ({len(played)} matches); next GW {NEXT}; model mu={mu:.2f}, "
+print(f"Data to GW {LAST} ({len(played)} matches); next GW {NEXT}; model mu={mu:.2f}, "
       f"home ratio={home_ratio:.3f}, shrink={SHRINK:.3f}, goals weight={GOAL_W}")
 print("\n=== Team strength (opponent-adjusted, shrunk; >1 attack good, <1 defence good) ===")
 print(TEAMS.sort_values("net", ascending=False).to_string())
@@ -334,6 +343,7 @@ def dump(name, df):
     (DASH / f"{name}.json").write_text(json.dumps(dict(rows=rows, meta=meta), ensure_ascii=False), encoding="utf8")
 
 
+dump("info", pd.DataFrame([dict(last_gw=LAST, matches=len(played))]))
 dump("luck", d.assign(pts_minus_xpts=d.pts - d.xpts).round(2).reset_index().rename(columns={"index": "club"}))
 dump("next5", team5.reset_index())
 dump("fixtures", FX[["club", "event", "opp", "ha", "xGF", "xGA", "cs", "win"]].round(3))
