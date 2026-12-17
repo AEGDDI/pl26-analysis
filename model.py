@@ -42,6 +42,10 @@ def fit_strength(played, clubs, gf, ga, home, iters=500):
         lh = mu * home * att[h] * dfn[a]
         la = mu * att[a] * dfn[h]
         att *= gf_ / (np.bincount(h, lh, n) + np.bincount(a, la, n))
+        # refresh the expected goals before updating defence: updating both from the same
+        # expectations corrects the overall level twice, so it swings back and forth forever
+        lh = mu * home * att[h] * dfn[a]
+        la = mu * att[a] * dfn[h]
         dfn *= ga_ / (np.bincount(a, lh, n) + np.bincount(h, la, n))
         g = np.exp(np.log(att).mean()); att /= g; mu *= g
         g = np.exp(np.log(dfn).mean()); dfn /= g; mu *= g

@@ -83,7 +83,7 @@ away goals = μ ×             away attack × home defence
 
 The steps are:
 
-1. **Adjust for opponents.** Attack and defence depend on each other (a goal against a good defence is worth more), so `fit_strength` starts with every club at 1 and updates all the strengths in turn until they settle. This gives the maximum-likelihood fit of a Poisson model, which needs only each club's totals for and against and the fixtures played. Strengths are scaled so that their geometric mean is 1.
+1. **Adjust for opponents.** Attack and defence depend on each other (a goal against a good defence is worth more), so `fit_strength` starts with every club at 1 and updates the attacks and then the defences, recalculating the expected goals each time, until every club's expected totals match its actual ones. This gives the maximum-likelihood fit of a Poisson model, which needs only each club's totals for and against and the fixtures played. Strengths are scaled so that their geometric mean is 1.
 2. **Mix goals and xG.** The fit is done once on goals and once on xG, and the two are averaged on the log scale with weights of 25% and 75% (the mix that best predicted the rest of earlier seasons in the GoalSoon back-test). μ is mixed in the same way.
 3. **Pull towards average.** Early in the season, part of every club's gap from average is luck, so the log of each strength is multiplied by n / (n + K), where n is matches played. The GoalSoon back-test found that about 71% of the gap after 10 matches carried on over the rest of the season, which gives K = 4.08. The share kept is therefore 0.71 after 10 matches, 0.79 after 15 and 0.90 after 38. Using the same K at other points of the season is an assumption, not re-measured.
 
@@ -92,11 +92,11 @@ The steps are:
 **Worked example: Manchester City v Hull, gameweek 16** (data to gameweek 15, 150 matches).
 
 - Home edge: 233 home goals / 186 away goals = 1.253, so 0.5 × 1.253 + 0.5 × 1.25 = 1.251.
-- μ: 1.268 from goals and 1.473 from xG, mixed to 1.419.
+- μ: 1.122 from goals and 1.307 from xG, mixed to 1.258.
 - Hull's attack: 0.959 from goals (21 scored) and 0.712 from xG (16.8), mixed to 0.767. After 15 matches 0.786 of the log gap is kept, so 0.767^0.786 = 0.812.
-- City: 1.419 × 1.251 × 1.234 (City attack) × 0.930 (Hull defence) = 2.04 expected goals.
-- Hull: 1.419 × 0.812 (Hull attack) × 0.907 (City defence) = 1.045 expected goals.
-- Chances: City 60%, draw 21%, Hull 19%.
+- City: 1.258 × 1.251 × 1.234 (City attack) × 0.930 (Hull defence) = 1.81 expected goals.
+- Hull: 1.258 × 0.812 (Hull attack) × 0.907 (City defence) = 0.93 expected goals.
+- Chances: City 58%, draw 23%, Hull 19%.
 
 **Players.** A player's expected goals in a fixture = his share of his club's xG per 90 minutes × the club's expected goals in that fixture × his usual share of the minutes × FPL's chance of playing. Assists are worked out the same way from xA. Points use FPL's own scoring rules, read from the API, including appearance points, goals conceded, saves (scaled by the opponent's strength), defensive contributions (10 for defenders, 12 for others, with a Poisson spread), bonus per start, and yellow cards.
 
@@ -110,19 +110,20 @@ The steps are:
 
 | Forecaster | Log-loss | Brier | RPS | Accuracy |
 | --- | --- | --- | --- | --- |
-| Model (25% goals / 75% xG, pulled to average) | **1.046** | **0.628** | **0.210** | 47% |
-| Model without pulling to average | 1.055 | 0.635 | 0.212 | 48% |
-| xG only, pulled to average | 1.059 | 0.638 | 0.213 | 43% |
-| Goals only, pulled to average | 1.068 | 0.644 | 0.219 | 44% |
+| Model (25% goals / 75% xG, pulled to average) | **1.041** | **0.625** | **0.209** | 47% |
+| Model without pulling to average | 1.047 | 0.630 | 0.210 | 48% |
+| xG only, pulled to average | 1.053 | 0.634 | 0.213 | 43% |
+| Goals only, pulled to average | 1.062 | 0.639 | 0.217 | 43% |
 | Home advantage only (all clubs equal) | 1.090 | 0.661 | 0.226 | 43% |
 | Base rates (share of home wins, draws, away wins so far) | 1.094 | 0.663 | 0.228 | 40% |
 
 Lower is better for log-loss, Brier and RPS.
 
-- **Against the baselines.** The model beats both on every score. Its log-loss is 0.044 lower than the home-advantage-only baseline, with a paired bootstrap 95% interval of −0.087 to +0.001, so the improvement is likely but not yet certain.
+- **Against the baselines.** The model beats both on every score. Its log-loss is 0.049 lower than the home-advantage-only baseline, with a paired bootstrap 95% interval for the gap of −0.089 to −0.008.
 - **Between versions of the model.** The differences are too small to separate with 120 matches. In particular, the data do not yet show that xG predicts better than goals, or that the mix beats either one.
 - **Settings.** Across a grid of K (0 to 15) and goals weight (0 to 1), the chosen settings (K = 4.08, 25% goals) are within 0.002 of the lowest log-loss. They come from earlier seasons and were not tuned on these matches.
-- **Known bias.** In these matches the model expects 3.09 goals per match against 2.78 scored, because total xG this season is higher than total goals and the xG fit has most of the weight. It also gives draws an average chance of 23%, while 29% of the matches were drawn. With 120 matches both gaps could still be partly chance.
+- **Goals and draws.** The model expects 2.76 goals per match against 2.78 scored. It gives draws an average chance of 25%, while 29% of the matches were drawn; with 120 matches this gap could be chance, but independent Poisson goals are also known to understate draws.
+- **Correction, 17 December 2026.** Until this date `fit_strength` updated attack and defence from the same expected goals, so the overall level never settled and the model expected about 13% too many goals. Club strengths were not affected, but earlier versions of the projections in this repository were. The scores above use the corrected model.
 
 ## Limitations
 
